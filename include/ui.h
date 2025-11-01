@@ -7,6 +7,7 @@
 #include "game_state.h"
 #include "puzzle_logic.h"
 #include "puzzle_mirror.h"
+#include "puzzle_counting.h"
 
 class UI {
 public:
@@ -19,6 +20,7 @@ public:
     static void showDifficultySelect();
     static void showLogicPuzzle(int questionNum);
     static void showMirrorPuzzle(int questionNum);
+    static void showCountingPuzzle(int questionNum);
     static void showFeedback(bool correct, int correctAnswer);
     static void showGameOver(int score, int total, int highScore);
     static void showStats(GameType gameType);
@@ -89,10 +91,10 @@ void UI::showGameSelect() {
     drawCenteredText("Select Game Type", 5);
     
     GameContext& ctx = GameStateManager::getContext();
-    const char* gameTypes[] = {"Logic Puzzle", "Mirror Puzzle"};
+    const char* gameTypes[] = {"Logic Puzzle", "Mirror Puzzle", "Count Puzzle"};
     
-    for (int i = 0; i < 2; i++) {
-        drawMenuItem(gameTypes[i], 28 + i * 12, i == ctx.selectedMenuItem);
+    for (int i = 0; i < 3; i++) {
+        drawMenuItem(gameTypes[i], 22 + i * 12, i == ctx.selectedMenuItem);
     }
     
     update();
@@ -335,11 +337,16 @@ void UI::showStats(GameType gameType) {
         display->print("Logic Puzzle:");
         highScore = Storage::getHighScoreLogic();
         gamesPlayed = Storage::getTotalGamesLogic();
-    } else {
+    } else if (gameType == GAME_MIRROR) {
         display->setCursor(15, 20);
         display->print("Mirror Puzzle:");
         highScore = Storage::getHighScoreMirror();
         gamesPlayed = Storage::getTotalGamesMirror();
+    } else {
+        display->setCursor(15, 20);
+        display->print("Count Puzzle:");
+        highScore = Storage::getHighScoreCounting();
+        gamesPlayed = Storage::getTotalGamesCounting();
     }
     
     display->setCursor(10, 32);
@@ -366,9 +373,9 @@ void UI::showAbout() {
     display->setCursor(5, 32);
     display->println("ESP32 + OLED");
     display->setCursor(5, 44);
-    display->println("Two Game Modes:");
+    display->println("Three Game Modes:");
     display->setCursor(5, 54);
-    display->println("Logic & Mirror");
+    display->println("Logic,Mirror,Count");
     
     update();
 }
@@ -412,6 +419,70 @@ void UI::drawMenuItem(const char* text, int y, bool selected) {
     
     display->print(text);
     display->setTextColor(WHITE);
+}
+
+void UI::showCountingPuzzle(int questionNum) {
+    display->clearDisplay();
+    
+    GameContext& ctx = GameStateManager::getContext();
+    CountingPuzzle& puzzle = PuzzleCount::getPuzzle(questionNum);
+    
+    // Header with timer
+    display->setTextSize(1);
+    display->setCursor(0, 0);
+    display->print("Q");
+    display->print(questionNum + 1);
+    display->print("/");
+    display->print(ctx.totalQuestions);
+    
+    display->setCursor(55, 0);
+    display->print("T:");
+    display->print(ctx.timeRemaining);
+    display->print("s");
+    
+    display->setCursor(100, 0);
+    display->print("S:");
+    display->print(ctx.score);
+    
+    // Draw left and right dice
+    int diceSize = 8;
+    int startY = 14;
+    
+    // Left dice
+    drawGrid(10, startY, diceSize, puzzle.leftGrid);
+    
+    // Plus sign
+    display->setCursor(52, startY + 10);
+    display->setTextSize(2);
+    display->print("+");
+    display->setTextSize(1);
+    
+    // Right dice
+    drawGrid(70, startY, diceSize, puzzle.rightGrid);
+    
+    // Question
+    display->setCursor(45, 42);
+    display->print("Total?");
+    
+    // Answer options
+    int answerY = 52;
+    for (int i = 0; i < 4; i++) {
+        int x = 10 + i * 28;
+        
+        if (i == ctx.selectedAnswer) {
+            display->fillRect(x - 2, answerY - 2, 22, 12, WHITE);
+            display->setTextColor(BLACK);
+        } else {
+            display->drawRect(x - 2, answerY - 2, 22, 12, WHITE);
+            display->setTextColor(WHITE);
+        }
+        
+        display->setCursor(x + 4, answerY);
+        display->print(puzzle.options[i]);
+        display->setTextColor(WHITE);
+    }
+    
+    update();
 }
 
 #endif // UI_H

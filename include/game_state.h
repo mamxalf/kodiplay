@@ -13,7 +13,8 @@ enum GameState {
 
 enum GameType {
     GAME_LOGIC,
-    GAME_MIRROR
+    GAME_MIRROR,
+    GAME_COUNTING
 };
 
 enum Difficulty {

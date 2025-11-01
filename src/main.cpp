@@ -7,6 +7,7 @@
 #include "game_state.h"
 #include "puzzle_logic.h"
 #include "puzzle_mirror.h"
+#include "puzzle_counting.h"
 #include "ui.h"
 
 // Function prototypes
@@ -147,7 +148,7 @@ void handleGameSelect() {
             UI::showGameSelect();
         }
         else if (isJoystickDown()) {
-            ctx.selectedMenuItem = min(1, ctx.selectedMenuItem + 1);
+            ctx.selectedMenuItem = min(2, ctx.selectedMenuItem + 1);
             Sound::playNavigation();
             ctx.lastMoveTime = millis();
             UI::showGameSelect();
@@ -158,7 +159,14 @@ void handleGameSelect() {
     if (Hardware::isButtonPressed()) {
         Sound::playSelect();
         
-        GameType selectedGame = (ctx.selectedMenuItem == 0) ? GAME_LOGIC : GAME_MIRROR;
+        GameType selectedGame;
+        if (ctx.selectedMenuItem == 0) {
+            selectedGame = GAME_LOGIC;
+        } else if (ctx.selectedMenuItem == 1) {
+            selectedGame = GAME_MIRROR;
+        } else {
+            selectedGame = GAME_COUNTING;
+        }
         GameStateManager::setGameType(selectedGame);
         
         GameStateManager::setState(STATE_DIFFICULTY);
@@ -203,13 +211,16 @@ void startGame() {
     GameStateManager::setState(STATE_PLAYING);
     GameStateManager::resetGame();
     
-    // Generate puzzles based on game type
+// Generate puzzles based on game type
     if (GameStateManager::getGameType() == GAME_LOGIC) {
         PuzzleLogic::generatePuzzles(ctx.totalQuestions, GameStateManager::getDifficulty());
         UI::showLogicPuzzle(ctx.currentQuestion);
-    } else {
+    } else if (GameStateManager::getGameType() == GAME_MIRROR) {
         PuzzleMirror::generatePuzzles(ctx.totalQuestions, GameStateManager::getDifficulty());
         UI::showMirrorPuzzle(ctx.currentQuestion);
+    } else {
+        PuzzleCount::generatePuzzles(ctx.totalQuestions, GameStateManager::getDifficulty());
+        UI::showCountingPuzzle(ctx.currentQuestion);
     }
     
     Sound::playStartGame();
@@ -227,8 +238,10 @@ void handleGameplay() {
             
             if (GameStateManager::getGameType() == GAME_LOGIC) {
                 UI::showLogicPuzzle(ctx.currentQuestion);
-            } else {
+            } else if (GameStateManager::getGameType() == GAME_MIRROR) {
                 UI::showMirrorPuzzle(ctx.currentQuestion);
+            } else {
+                UI::showCountingPuzzle(ctx.currentQuestion);
             }
         }
         else if (isJoystickRight()) {
@@ -238,8 +251,10 @@ void handleGameplay() {
             
             if (GameStateManager::getGameType() == GAME_LOGIC) {
                 UI::showLogicPuzzle(ctx.currentQuestion);
-            } else {
+            } else if (GameStateManager::getGameType() == GAME_MIRROR) {
                 UI::showMirrorPuzzle(ctx.currentQuestion);
+            } else {
+                UI::showCountingPuzzle(ctx.currentQuestion);
             }
         }
     }
@@ -287,8 +302,10 @@ void updateTimer() {
         lastTime = ctx.timeRemaining;
         if (GameStateManager::getGameType() == GAME_LOGIC) {
             UI::showLogicPuzzle(ctx.currentQuestion);
-        } else {
+        } else if (GameStateManager::getGameType() == GAME_MIRROR) {
             UI::showMirrorPuzzle(ctx.currentQuestion);
+        } else {
+            UI::showCountingPuzzle(ctx.currentQuestion);
         }
     }
 }
@@ -309,10 +326,15 @@ void checkAnswer() {
         if (userAnswer > 9) userAnswer = 9;
         
         correct = (userAnswer == correctAnswer);
-    } else {
+    } else if (GameStateManager::getGameType() == GAME_MIRROR) {
         MirrorPuzzle& puzzle = PuzzleMirror::getPuzzle(ctx.currentQuestion);
         MirrorType userChoice = puzzle.options[ctx.selectedAnswer];
         correct = (userChoice == puzzle.correctAnswer);
+    } else {
+        CountingPuzzle& puzzle = PuzzleCount::getPuzzle(ctx.currentQuestion);
+        correctAnswer = puzzle.totalDots;
+        int userAnswer = puzzle.options[ctx.selectedAnswer];
+        correct = (userAnswer == correctAnswer);
     }
     
     ctx.answerCorrect = correct;
@@ -353,8 +375,10 @@ void handleFeedback() {
             
             if (GameStateManager::getGameType() == GAME_LOGIC) {
                 UI::showLogicPuzzle(ctx.currentQuestion);
-            } else {
+            } else if (GameStateManager::getGameType() == GAME_MIRROR) {
                 UI::showMirrorPuzzle(ctx.currentQuestion);
+            } else {
+                UI::showCountingPuzzle(ctx.currentQuestion);
             }
         }
     }
@@ -376,12 +400,21 @@ void endGame() {
             highScore = ctx.score;
             newHighScore = true;
         }
-    } else {
+    } else if (GameStateManager::getGameType() == GAME_MIRROR) {
         Storage::incrementTotalGamesMirror();
         highScore = Storage::getHighScoreMirror();
         
         if (ctx.score > highScore) {
             Storage::setHighScoreMirror(ctx.score);
+            highScore = ctx.score;
+            newHighScore = true;
+        }
+    } else {
+        Storage::incrementTotalGamesCounting();
+        highScore = Storage::getHighScoreCounting();
+        
+        if (ctx.score > highScore) {
+            Storage::setHighScoreCounting(ctx.score);
             highScore = ctx.score;
             newHighScore = true;
         }
