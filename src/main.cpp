@@ -8,6 +8,8 @@
 #include "puzzle_logic.h"
 #include "puzzle_mirror.h"
 #include "puzzle_counting.h"
+#include "puzzle_loader.h"
+#include "puzzle_bank.h"
 #include "ui.h"
 
 // Global variables for interactive grid input
@@ -41,33 +43,84 @@ bool isJoystickRight();
 void clearUserGrid();
 bool compareGrids(byte grid1[3][3], byte grid2[3][3]);
 void copyGrid(byte source[3][3], byte dest[3][3]);
+void showSplashScreen();
+void showLoadingScreen();
+void showConnectionStatus(bool online);
 
 void setup() {
     Serial.begin(115200);
-    Serial.println("Puzzle Game Starting...");
+    Serial.println("\n\n=== Puzzle Game Starting ===");
     
-    // Initialize hardware
+    // Initialize all components
     Hardware::init();
-    
-    // Initialize storage
     Storage::init();
-    
-    // Initialize game state
     GameStateManager::init();
-    
-    // Initialize UI
     UI::init();
     
-    // Play startup sound
-    Sound::playStartup();
+    // Show splash (2 seconds)
+    showSplashScreen();
     
-    // Show initial menu
+    // Try to connect online
+    showLoadingScreen();
+    bool onlineAvailable = PuzzleLoader::init();
+    
+    // Show connection status
+    showConnectionStatus(onlineAvailable);
+    
+    // Ready!
     UI::showMenu();
-    
-    // Random seed
     randomSeed(analogRead(36));
     
-    Serial.println("Setup complete!");
+    Serial.println("=== Setup Complete ===\n");
+}
+
+void showSplashScreen() {
+    // Using UI helper methods only
+    Adafruit_SSD1306* disp = UI::getDisplay();
+    disp->clearDisplay();
+    disp->setTextSize(2);
+    disp->setTextColor(WHITE);
+    disp->setCursor(15, 10);
+    disp->println("PUZZLE");
+    disp->setCursor(15, 30);
+    disp->println(" GAME");
+    disp->setTextSize(1);
+    disp->setCursor(20, 50);
+    disp->println("by Kodibot.id");
+    disp->display();
+    delay(1500);
+}
+
+void showLoadingScreen() {
+    Adafruit_SSD1306* disp = UI::getDisplay();
+    disp->clearDisplay();
+    disp->setTextSize(1);
+    disp->setCursor(10, 25);
+    disp->println("Connecting...");
+    disp->display();
+}
+
+void showConnectionStatus(bool online) {
+    Adafruit_SSD1306* disp = UI::getDisplay();
+    disp->clearDisplay();
+    disp->setTextSize(1);
+    
+    if (online) {
+        disp->setCursor(20, 20);
+        disp->println("Online Mode");
+        disp->setCursor(25, 35);
+        disp->println("Connected!");
+        Sound::playStartup();
+    } else {
+        disp->setCursor(18, 20);
+        disp->println("Offline Mode");
+        disp->setCursor(10, 35);
+        disp->println("Using local bank");
+        Sound::playWarning();
+    }
+    
+    disp->display();
+    delay(2000);
 }
 
 void loop() {
@@ -229,19 +282,35 @@ void startGame() {
     GameStateManager::setState(STATE_PLAYING);
     GameStateManager::resetGame();
     
-    // Clear user answer grid
     clearUserGrid();
     editMode = true;
     buttonPressStart = 0;
     
-    // Generate puzzles based on game type
+    // Load puzzles (tries online first, then offline)
     if (GameStateManager::getGameType() == GAME_LOGIC) {
-        PuzzleLogic::generatePuzzles(ctx.totalQuestions, GameStateManager::getDifficulty());
+        bool loaded = PuzzleLoader::loadLogicPuzzles(
+            GameStateManager::getDifficulty(),
+            PuzzleLogic::getPuzzleArray(),
+            ctx.totalQuestions
+        );
+        
+        if (loaded) {
+            PuzzleLogic::setPuzzleCount(ctx.totalQuestions);
+        } else {
+            // Ultimate fallback: generate random
+            Serial.println("Fallback to random generation");
+            PuzzleLogic::generatePuzzles(ctx.totalQuestions, GameStateManager::getDifficulty());
+        }
+        
         UI::showLogicPuzzleInteractive(ctx.currentQuestion);
-    } else if (GameStateManager::getGameType() == GAME_MIRROR) {
+    } 
+    else if (GameStateManager::getGameType() == GAME_MIRROR) {
+        // Mirror puzzles use random generation for now
         PuzzleMirror::generatePuzzles(ctx.totalQuestions, GameStateManager::getDifficulty());
         UI::showMirrorPuzzleInteractive(ctx.currentQuestion);
-    } else {
+    } 
+    else {
+        // Counting puzzles use random generation
         PuzzleCount::generatePuzzles(ctx.totalQuestions, GameStateManager::getDifficulty());
         UI::showCountingPuzzle(ctx.currentQuestion);
     }

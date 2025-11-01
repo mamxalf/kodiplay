@@ -13,6 +13,7 @@ class UI {
 public:
     static void init();
     static void update();
+    static Adafruit_SSD1306* getDisplay() { return display; }
     
     // Screen rendering
     static void showMenu();

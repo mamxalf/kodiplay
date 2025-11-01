@@ -17,6 +17,8 @@ public:
     static void generatePuzzles(int count, Difficulty difficulty);
     static LogicPuzzle& getPuzzle(int index);
     static int getTotalPuzzles();
+    static void setPuzzleCount(int count) { puzzleCount = count; }
+    static LogicPuzzle* getPuzzleArray() { return puzzles; }
     
 private:
     static LogicPuzzle puzzles[HARD_PUZZLES];

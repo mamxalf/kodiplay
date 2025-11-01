@@ -64,4 +64,14 @@
 #define NOTE_B4 494
 #define NOTE_C5 523
 
+// ============ WIFI SETTINGS ============
+#define WIFI_SSID "samsung"
+#define WIFI_PASSWORD "punyain4s"
+#define WIFI_TIMEOUT_MS 10000  // 10 seconds timeout
+
+// ============ PUZZLE SERVER ============
+#define PUZZLE_SERVER_URL "https://gist.githubusercontent.com/mamxalf/ade92868054cf1159dc5732de7a27e1d/raw/cc35d7ca419609a6f875c4a158902fcb65058767/puzzles.json"
+#define ENABLE_ONLINE_PUZZLES true  // Set false to force offline mode
+#define DOWNLOAD_TIMEOUT_MS 15000   // 15 seconds timeout
+
 #endif // CONFIG_H
