@@ -23,7 +23,7 @@ public:
     static void showCountingPuzzle(int questionNum);
     static void showFeedback(bool correct, int correctAnswer);
     static void showGameOver(int score, int total, int highScore);
-    static void showStats(GameType gameType);
+    static void showStats();
     static void showAbout();
     
     // Helper functions
@@ -324,42 +324,58 @@ void UI::showGameOver(int score, int total, int highScore) {
     update();
 }
 
-void UI::showStats(GameType gameType) {
+void UI::showStats() {
     display->clearDisplay();
     display->setTextSize(1);
     drawCenteredText("STATISTICS", 5);
-    
-    int highScore = 0;
-    int gamesPlayed = 0;
-    
-    if (gameType == GAME_LOGIC) {
-        display->setCursor(15, 20);
-        display->print("Logic Puzzle:");
-        highScore = Storage::getHighScoreLogic();
-        gamesPlayed = Storage::getTotalGamesLogic();
-    } else if (gameType == GAME_MIRROR) {
-        display->setCursor(15, 20);
-        display->print("Mirror Puzzle:");
-        highScore = Storage::getHighScoreMirror();
-        gamesPlayed = Storage::getTotalGamesMirror();
-    } else {
-        display->setCursor(15, 20);
-        display->print("Count Puzzle:");
-        highScore = Storage::getHighScoreCounting();
-        gamesPlayed = Storage::getTotalGamesCounting();
+
+    GameContext& ctx = GameStateManager::getContext();
+
+    // Define the statistics items
+    const char* gameNames[] = {"Logic Puzzle", "Mirror Puzzle", "Count Puzzle"};
+    int highScores[] = {
+        Storage::getHighScoreLogic(),
+        Storage::getHighScoreMirror(),
+        Storage::getHighScoreCounting()
+    };
+    int gamesPlayed[] = {
+        Storage::getTotalGamesLogic(),
+        Storage::getTotalGamesMirror(),
+        Storage::getTotalGamesCounting()
+    };
+
+    // Display each game's statistics
+    int yPos = 20;
+    for (int i = 0; i < 3; i++) {
+        // Highlight selected item
+        if (i == ctx.selectedMenuItem) {
+            display->fillRect(5, yPos - 2, 118, 22, WHITE);
+            display->setTextColor(BLACK);
+        } else {
+            display->setTextColor(WHITE);
+        }
+
+        // Game name
+        display->setCursor(10, yPos);
+        display->print(gameNames[i]);
+
+        // High score
+        display->setCursor(10, yPos + 8);
+        display->print("High: ");
+        display->print(highScores[i]);
+
+        // Games played
+        display->setCursor(60, yPos + 8);
+        display->print("Games: ");
+        display->print(gamesPlayed[i]);
+
+        display->setTextColor(WHITE);
+        yPos += 24;
     }
-    
-    display->setCursor(10, 32);
-    display->print("High Score: ");
-    display->print(highScore);
-    
-    display->setCursor(10, 44);
-    display->print("Games: ");
-    display->print(gamesPlayed);
-    
+
     display->setCursor(10, 58);
     display->println("Press to return");
-    
+
     update();
 }
 
@@ -369,13 +385,13 @@ void UI::showAbout() {
     drawCenteredText("ABOUT", 5);
     
     display->setCursor(5, 20);
-    display->println("Puzzle Game v1.0");
+    display->println("Kodiplay v1.0.0");
     display->setCursor(5, 32);
-    display->println("ESP32 + OLED");
+    display->println("Created with love by");
     display->setCursor(5, 44);
-    display->println("Three Game Modes:");
+    display->println("Kodibot.id team");
     display->setCursor(5, 54);
-    display->println("Logic,Mirror,Count");
+    display->println("Enjoy the games!");
     
     update();
 }

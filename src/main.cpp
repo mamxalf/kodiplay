@@ -127,7 +127,8 @@ void handleMenu() {
                 break;
             case 1: // Statistics
                 GameStateManager::setState(STATE_STATS);
-                UI::showStats(GAME_LOGIC);
+                ctx.selectedMenuItem = 0; // Reset selection to first item
+                UI::showStats();
                 break;
             case 2: // About
                 handleAbout();
@@ -440,9 +441,27 @@ void handleGameOver() {
 }
 
 void handleStats() {
+    GameContext& ctx = GameStateManager::getContext();
+
+    // Navigation
+    if (millis() - ctx.lastMoveTime > MOVE_DELAY) {
+        if (isJoystickUp()) {
+            ctx.selectedMenuItem = max(0, ctx.selectedMenuItem - 1);
+            Sound::playNavigation();
+            ctx.lastMoveTime = millis();
+            UI::showStats();
+        }
+        else if (isJoystickDown()) {
+            ctx.selectedMenuItem = min(2, ctx.selectedMenuItem + 1);
+            Sound::playNavigation();
+            ctx.lastMoveTime = millis();
+            UI::showStats();
+        }
+    }
+
+    // Selection - return to menu
     if (Hardware::isButtonPressed()) {
         Sound::playSelect();
-        GameContext& ctx = GameStateManager::getContext();
         GameStateManager::setState(STATE_MENU);
         ctx.selectedMenuItem = 0;
         UI::showMenu();
