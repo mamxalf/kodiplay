@@ -9,6 +9,7 @@
 #include "puzzle_mirror.h"
 #include "puzzle_counting.h"
 #include "puzzle_completion.h"
+#include "puzzle_coordinate.h"
 
 class UI {
 public:
@@ -24,6 +25,7 @@ public:
     static void showMirrorPuzzleInteractive(int questionNum);
     static void showCountingPuzzle(int questionNum);
     static void showCompletionPuzzleInteractive(int questionNum);
+    static void showCoordinatePuzzle(int questionNum);
     static void showFeedback(bool correct, int correctAnswer);
     static void showGameOver(int score, int total, int highScore);
     static void showStats();
@@ -35,6 +37,8 @@ public:
                                    byte userGrid[GRID_SIZE][GRID_SIZE], int cursorRow, int cursorCol, bool editing);
     static void drawAnswerGrid(int x, int y, int cellSize, byte grid[GRID_SIZE][GRID_SIZE], 
                                int cursorRow, int cursorCol, bool editing);
+    static void drawShape(int x, int y, int size, ShapeType shape);
+    static void drawCoordinateGrid(int x, int y, int cellW, int cellH, CoordinatePuzzle& puzzle);
     static void drawCenteredText(const char* text, int y, int textSize = 1);
     static void drawMenuItem(const char* text, int y, bool selected);
     
@@ -98,10 +102,10 @@ void UI::showGameSelect() {
     drawCenteredText("Select Game Type", 5);
     
     GameContext& ctx = GameStateManager::getContext();
-    const char* gameTypes[] = {"Logic Puzzle", "Mirror Puzzle", "Count Puzzle", "Complete Puzzle"};
+    const char* gameTypes[] = {"Logic Puzzle", "Mirror Puzzle", "Count Puzzle", "Complete Puzzle", "Coordinate Puzzle"};
     
-    for (int i = 0; i < 4; i++) {
-        drawMenuItem(gameTypes[i], 18 + i * 11, i == ctx.selectedMenuItem);
+    for (int i = 0; i < 5; i++) {
+        drawMenuItem(gameTypes[i], 18 + i * 10, i == ctx.selectedMenuItem);
     }
     
     update();
@@ -450,6 +454,141 @@ void UI::showCompletionPuzzleInteractive(int questionNum) {
     update();
 }
 
+void UI::drawShape(int x, int y, int size, ShapeType shape) {
+    switch(shape) {
+        case SHAPE_CIRCLE:
+            display->fillCircle(x, y, size/2, WHITE);
+            break;
+        case SHAPE_SQUARE:
+            display->fillRect(x - size/2, y - size/2, size, size, WHITE);
+            break;
+        case SHAPE_TRIANGLE:
+            // Draw filled triangle
+            display->fillTriangle(x, y - size/2, x - size/2, y + size/2, x + size/2, y + size/2, WHITE);
+            break;
+        case SHAPE_STAR:
+            // Draw a simple star (4-pointed)
+            display->drawLine(x, y - size/2, x, y + size/2, WHITE);
+            display->drawLine(x - size/2, y, x + size/2, y, WHITE);
+            display->drawLine(x - size/3, y - size/3, x + size/3, y + size/3, WHITE);
+            display->drawLine(x - size/3, y + size/3, x + size/3, y - size/3, WHITE);
+            break;
+    }
+}
+
+void UI::drawCoordinateGrid(int x, int y, int cellW, int cellH, CoordinatePuzzle& puzzle) {
+    // Draw grid (6x6 coordinate system)
+    // X-axis: 1-6, Y-axis: A-F (0-5)
+    
+    // Draw vertical lines (columns)
+    for (int col = 0; col <= 6; col++) {
+        display->drawLine(x + col * cellW, y, x + col * cellW, y + 6 * cellH, WHITE);
+    }
+    
+    // Draw horizontal lines (rows)
+    for (int row = 0; row <= 6; row++) {
+        display->drawLine(x, y + row * cellH, x + 6 * cellW, y + row * cellH, WHITE);
+    }
+    
+    // Draw X-axis labels (1-6)
+    display->setTextSize(1);
+    for (int i = 0; i < 6; i++) {
+        display->setCursor(x + i * cellW + cellW/2 - 2, y + 6 * cellH + 2);
+        display->print(i + 1);
+    }
+    
+    // Draw Y-axis labels (A-F)
+    const char yLabels[] = {'A', 'B', 'C', 'D', 'E', 'F'};
+    for (int i = 0; i < 6; i++) {
+        display->setCursor(x - 8, y + i * cellH + cellH/2 - 3);
+        display->print(yLabels[i]);
+    }
+    
+    // Draw shapes on grid
+    for (int i = 0; i < 4; i++) {
+        if (puzzle.shapes[i] >= 0) {  // Valid shape
+            int gridX = puzzle.shapePosX[i] - 1;  // Convert from 1-6 to 0-5
+            int gridY = puzzle.shapePosY[i];       // Already 0-5
+            
+            int centerX = x + gridX * cellW + cellW/2;
+            int centerY = y + gridY * cellH + cellH/2;
+            
+            drawShape(centerX, centerY, min(cellW, cellH) - 2, puzzle.shapes[i]);
+        }
+    }
+}
+
+void UI::showCoordinatePuzzle(int questionNum) {
+    display->clearDisplay();
+    
+    GameContext& ctx = GameStateManager::getContext();
+    CoordinatePuzzle& puzzle = PuzzleCoordinate::getPuzzle(questionNum);
+    
+    // Header
+    display->setTextSize(1);
+    display->setCursor(0, 0);
+    display->print("Q");
+    display->print(questionNum + 1);
+    display->print("/");
+    display->print(ctx.totalQuestions);
+    
+    display->setCursor(50, 0);
+    display->print("T:");
+    display->print(ctx.timeRemaining);
+    display->print("s");
+    
+    display->setCursor(100, 0);
+    display->print("S:");
+    display->print(ctx.score);
+    
+    // Show which shape to find
+    display->setCursor(0, 10);
+    display->print("Find: ");
+    const char* shapeNames[] = {"Circle", "Square", "Triangle", "Star"};
+    if (puzzle.targetShapeIndex < 4 && puzzle.shapes[puzzle.targetShapeIndex] >= 0) {
+        display->print(shapeNames[puzzle.shapes[puzzle.targetShapeIndex]]);
+    }
+    
+    // Draw coordinate grid (smaller to fit on screen)
+    int cellW = 8;
+    int cellH = 5;
+    int gridX = 15;
+    int gridY = 20;
+    
+    drawCoordinateGrid(gridX, gridY, cellW, cellH, puzzle);
+    
+    // Show answer options
+    display->setCursor(90, 20);
+    display->print("A:");
+    char yLabel = 'A' + puzzle.options[0].y;
+    display->print(puzzle.options[0].x);
+    display->print(yLabel);
+    
+    display->setCursor(90, 28);
+    display->print("B:");
+    yLabel = 'A' + puzzle.options[1].y;
+    display->print(puzzle.options[1].x);
+    display->print(yLabel);
+    
+    display->setCursor(90, 36);
+    display->print("C:");
+    yLabel = 'A' + puzzle.options[2].y;
+    display->print(puzzle.options[2].x);
+    display->print(yLabel);
+    
+    display->setCursor(90, 44);
+    display->print("D:");
+    yLabel = 'A' + puzzle.options[3].y;
+    display->print(puzzle.options[3].x);
+    display->print(yLabel);
+    
+    // Highlight selected answer
+    int selectedY = 20 + ctx.selectedAnswer * 8;
+    display->drawRect(88, selectedY - 2, 38, 10, WHITE);
+    
+    update();
+}
+
 void UI::showFeedback(bool correct, int correctAnswer) {
     display->clearDisplay();
     display->setTextSize(2);
@@ -466,7 +605,7 @@ void UI::showFeedback(bool correct, int correctAnswer) {
         display->setTextSize(1);
         
         GameContext& ctx = GameStateManager::getContext();
-        if (ctx.gameType == GAME_COUNTING || ctx.gameType == GAME_COMPLETION) {
+        if (ctx.gameType == GAME_COUNTING || ctx.gameType == GAME_COMPLETION || ctx.gameType == GAME_COORDINATE) {
             display->setCursor(25, 35);
             display->print("Answer: ");
             display->print(correctAnswer);
@@ -514,7 +653,7 @@ void UI::showStats() {
     GameContext& ctx = GameStateManager::getContext();
 
     // Define the statistics items
-    const char* gameNames[] = {"Logic", "Mirror", "Count", "Complete"};
+    const char* gameNames[] = {"Logic", "Mirror", "Count", "Complete", "Coordinate"};
 
     // Show current game type name
     display->setCursor(10, 18);
@@ -525,7 +664,7 @@ void UI::showStats() {
     display->setCursor(0, 30);
     if (ctx.selectedMenuItem > 0) display->print("<");
     display->setCursor(120, 30);
-    if (ctx.selectedMenuItem < 3) display->print(">");
+    if (ctx.selectedMenuItem < 4) display->print(">");
 
     // Show detailed statistics for current game
     int highScore = 0;
@@ -540,9 +679,12 @@ void UI::showStats() {
     } else if (ctx.selectedMenuItem == 2) { // Counting
         highScore = Storage::getHighScoreCounting();
         gamesPlayed = Storage::getTotalGamesCounting();
-    } else { // Completion
+    } else if (ctx.selectedMenuItem == 3) { // Completion
         highScore = Storage::getHighScoreCompletion();
         gamesPlayed = Storage::getTotalGamesCompletion();
+    } else { // Coordinate
+        highScore = Storage::getHighScoreCoordinate();
+        gamesPlayed = Storage::getTotalGamesCoordinate();
     }
 
     display->setCursor(10, 35);

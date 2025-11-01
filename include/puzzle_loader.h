@@ -8,6 +8,7 @@
 #include "config.h"
 #include "puzzle_logic.h"
 #include "puzzle_completion.h"
+#include "puzzle_coordinate.h"
 #include "puzzle_bank.h"
 
 class PuzzleLoader {
@@ -25,6 +26,7 @@ public:
     static String getStatusMessage();
     static bool loadLogicPuzzles(Difficulty difficulty, LogicPuzzle* destination, int count);
     static bool loadCompletionPuzzles(Difficulty difficulty, CompletionPuzzle* destination, int count);
+    static bool loadCoordinatePuzzles(Difficulty difficulty, CoordinatePuzzle* destination, int count);
     static void disconnect();
     
 private:
@@ -38,6 +40,7 @@ private:
     static bool parseJSON(String jsonString);
     static int parsePuzzleArray(JsonArray arr, LogicPuzzle* dest, int maxCount);
     static int parseCompletionArray(JsonArray arr, CompletionPuzzle* dest, int maxCount);
+    static int parseCoordinateArray(JsonArray arr, CoordinatePuzzle* dest, int maxCount);
 };
 
 // Static variables
@@ -272,6 +275,115 @@ PuzzleLoader::LoadStatus PuzzleLoader::getStatus() {
 
 String PuzzleLoader::getStatusMessage() {
     return statusMessage;
+}
+
+bool PuzzleLoader::loadCoordinatePuzzles(Difficulty difficulty, CoordinatePuzzle* destination, int count) {
+    // Try online first if available
+    if (status == ONLINE_SUCCESS && puzzleData != nullptr) {
+        const char* key;
+        switch(difficulty) {
+            case EASY: key = "coordinate_easy"; break;
+            case MEDIUM: key = "coordinate_medium"; break;
+            case HARD: key = "coordinate_hard"; break;
+            default: key = "coordinate_easy";
+        }
+        
+        if ((*puzzleData).containsKey(key)) {
+            JsonArray arr = (*puzzleData)[key].as<JsonArray>();
+            int loaded = parseCoordinateArray(arr, destination, count);
+            
+            if (loaded > 0) {
+                Serial.printf("✓ Loaded %d online coordinate puzzles\n", loaded);
+                return true;
+            }
+        }
+    }
+    
+    // Fallback to offline bank
+    Serial.println("→ Using offline coordinate puzzle bank");
+    int loaded = PuzzleBank::loadCoordinateFromBank(difficulty, destination, count);
+    Serial.printf("✓ Loaded %d offline coordinate puzzles\n", loaded);
+    return loaded > 0;
+}
+
+int PuzzleLoader::parseCoordinateArray(JsonArray arr, CoordinatePuzzle* dest, int maxCount) {
+    int count = min((int)arr.size(), maxCount);
+    
+    for (int i = 0; i < count; i++) {
+        JsonObject obj = arr[i];
+        
+        // Parse shapes array
+        JsonArray shapesArr = obj["shapes"];
+        for (int j = 0; j < 4; j++) {
+            dest[i].shapes[j] = (ShapeType)(int)shapesArr[j];
+        }
+        
+        // Parse positions
+        JsonArray positions = obj["positions"];
+        for (int j = 0; j < positions.size() && j < 4; j++) {
+            JsonObject pos = positions[j];
+            int shapeIdx = pos["shape"];
+            dest[i].shapePosX[shapeIdx] = pos["x"];
+            dest[i].shapePosY[shapeIdx] = pos["y"];
+        }
+        
+        // Parse target shape index
+        dest[i].targetShapeIndex = obj["target_shape"];
+        
+        // Parse correct answer
+        JsonObject answer = obj["answer"];
+        int correctX = answer["x"];
+        int correctY = answer["y"];
+        
+        // Generate answer options (correct answer + 3 wrong answers)
+        // For simplicity, place correct answer at index 0 and generate 3 random wrong answers
+        dest[i].correctOption = 0;
+        dest[i].options[0].x = correctX;
+        dest[i].options[0].y = correctY;
+        
+        // Generate 3 wrong answers
+        for (int j = 1; j < 4; j++) {
+            bool unique = false;
+            int attempts = 0;
+            while (!unique && attempts < 20) {
+                int wrongX = random(1, 7);
+                int wrongY = random(0, 6);
+                
+                // Check if unique
+                bool found = false;
+                for (int k = 0; k < j; k++) {
+                    if (dest[i].options[k].x == wrongX && dest[i].options[k].y == wrongY) {
+                        found = true;
+                        break;
+                    }
+                }
+                
+                if (!found) {
+                    dest[i].options[j].x = wrongX;
+                    dest[i].options[j].y = wrongY;
+                    unique = true;
+                }
+                attempts++;
+            }
+        }
+        
+        // Shuffle options
+        for (int j = 3; j > 0; j--) {
+            int swapIdx = random(0, j + 1);
+            auto temp = dest[i].options[j];
+            dest[i].options[j] = dest[i].options[swapIdx];
+            dest[i].options[swapIdx] = temp;
+            
+            // Update correct option index
+            if (swapIdx == dest[i].correctOption) {
+                dest[i].correctOption = j;
+            } else if (j == dest[i].correctOption) {
+                dest[i].correctOption = swapIdx;
+            }
+        }
+    }
+    
+    return count;
 }
 
 void PuzzleLoader::disconnect() {

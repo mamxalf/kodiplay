@@ -9,6 +9,7 @@
 #include "puzzle_mirror.h"
 #include "puzzle_counting.h"
 #include "puzzle_completion.h"
+#include "puzzle_coordinate.h"
 #include "puzzle_loader.h"
 #include "puzzle_bank.h"
 #include "ui.h"
@@ -141,8 +142,8 @@ void loop() {
             break;
             
         case STATE_PLAYING:
-            if (GameStateManager::getGameType() == GAME_COUNTING) {
-                handleGameplayCounting();
+            if (GameStateManager::getGameType() == GAME_COUNTING || GameStateManager::getGameType() == GAME_COORDINATE) {
+                handleGameplayCounting();  // Counting and Coordinate both use multiple choice
             } else {
                 // Logic, Mirror, and Completion all use interactive grid input
                 handleGameplayInteractive();
@@ -221,7 +222,7 @@ void handleGameSelect() {
             UI::showGameSelect();
         }
         else if (isJoystickDown()) {
-            ctx.selectedMenuItem = min(3, ctx.selectedMenuItem + 1);
+            ctx.selectedMenuItem = min(4, ctx.selectedMenuItem + 1);
             Sound::playNavigation();
             ctx.lastMoveTime = millis();
             UI::showGameSelect();
@@ -239,8 +240,10 @@ void handleGameSelect() {
             selectedGame = GAME_MIRROR;
         } else if (ctx.selectedMenuItem == 2) {
             selectedGame = GAME_COUNTING;
-        } else {
+        } else if (ctx.selectedMenuItem == 3) {
             selectedGame = GAME_COMPLETION;
+        } else {
+            selectedGame = GAME_COORDINATE;
         }
         GameStateManager::setGameType(selectedGame);
         
@@ -317,6 +320,24 @@ void startGame() {
         // Counting puzzles use random generation
         PuzzleCount::generatePuzzles(ctx.totalQuestions, GameStateManager::getDifficulty());
         UI::showCountingPuzzle(ctx.currentQuestion);
+    }
+    else if (GameStateManager::getGameType() == GAME_COORDINATE) {
+        // Coordinate puzzles - try online first, then offline
+        bool loaded = PuzzleLoader::loadCoordinatePuzzles(
+            GameStateManager::getDifficulty(),
+            PuzzleCoordinate::getPuzzleArray(),
+            ctx.totalQuestions
+        );
+        
+        if (loaded) {
+            PuzzleCoordinate::setPuzzleCount(ctx.totalQuestions);
+        } else {
+            // Fallback: generate random
+            Serial.println("Fallback to random generation for coordinate");
+            PuzzleCoordinate::generatePuzzles(ctx.totalQuestions, GameStateManager::getDifficulty());
+        }
+        
+        UI::showCoordinatePuzzle(ctx.currentQuestion);
     }
     else {
         // Completion puzzles - try online first, then offline
@@ -441,13 +462,21 @@ void handleGameplayCounting() {
             ctx.selectedAnswer = max(0, ctx.selectedAnswer - 1);
             Sound::playNavigation();
             ctx.lastMoveTime = millis();
-            UI::showCountingPuzzle(ctx.currentQuestion);
+            if (GameStateManager::getGameType() == GAME_COORDINATE) {
+                UI::showCoordinatePuzzle(ctx.currentQuestion);
+            } else {
+                UI::showCountingPuzzle(ctx.currentQuestion);
+            }
         }
         else if (isJoystickRight()) {
             ctx.selectedAnswer = min(3, ctx.selectedAnswer + 1);
             Sound::playNavigation();
             ctx.lastMoveTime = millis();
-            UI::showCountingPuzzle(ctx.currentQuestion);
+            if (GameStateManager::getGameType() == GAME_COORDINATE) {
+                UI::showCoordinatePuzzle(ctx.currentQuestion);
+            } else {
+                UI::showCountingPuzzle(ctx.currentQuestion);
+            }
         }
     }
     
@@ -505,6 +534,8 @@ void updateTimer() {
                 UI::showMirrorPuzzleInteractive(ctx.currentQuestion);
             } else if (GameStateManager::getGameType() == GAME_COUNTING) {
                 UI::showCountingPuzzle(ctx.currentQuestion);
+            } else if (GameStateManager::getGameType() == GAME_COORDINATE) {
+                UI::showCoordinatePuzzle(ctx.currentQuestion);
             } else {
                 UI::showCompletionPuzzleInteractive(ctx.currentQuestion);
             }
@@ -568,11 +599,18 @@ void checkAnswer() {
     bool correct = false;
     int correctAnswer = 0;
     
-    // Only counting game uses multiple choice now
-    CountingPuzzle& puzzle = PuzzleCount::getPuzzle(ctx.currentQuestion);
-    correctAnswer = puzzle.totalDots;
-    int userAnswer = puzzle.options[ctx.selectedAnswer];
-    correct = (userAnswer == correctAnswer);
+    // Counting and Coordinate games use multiple choice
+    if (GameStateManager::getGameType() == GAME_COUNTING) {
+        CountingPuzzle& puzzle = PuzzleCount::getPuzzle(ctx.currentQuestion);
+        correctAnswer = puzzle.totalDots;
+        int userAnswer = puzzle.options[ctx.selectedAnswer];
+        correct = (userAnswer == correctAnswer);
+    } else if (GameStateManager::getGameType() == GAME_COORDINATE) {
+        CoordinatePuzzle& puzzle = PuzzleCoordinate::getPuzzle(ctx.currentQuestion);
+        correct = (ctx.selectedAnswer == puzzle.correctOption);
+        // For display, show correct coordinate
+        correctAnswer = puzzle.options[puzzle.correctOption].x * 10 + puzzle.options[puzzle.correctOption].y;
+    }
     
     ctx.answerCorrect = correct;
     
@@ -620,6 +658,8 @@ void handleFeedback() {
                 UI::showMirrorPuzzleInteractive(ctx.currentQuestion);
             } else if (GameStateManager::getGameType() == GAME_COUNTING) {
                 UI::showCountingPuzzle(ctx.currentQuestion);
+            } else if (GameStateManager::getGameType() == GAME_COORDINATE) {
+                UI::showCoordinatePuzzle(ctx.currentQuestion);
             } else {
                 UI::showCompletionPuzzleInteractive(ctx.currentQuestion);
             }
@@ -661,12 +701,21 @@ void endGame() {
             highScore = ctx.score;
             newHighScore = true;
         }
-    } else {
+    } else if (GameStateManager::getGameType() == GAME_COMPLETION) {
         Storage::incrementTotalGamesCompletion();
         highScore = Storage::getHighScoreCompletion();
         
         if (ctx.score > highScore) {
             Storage::setHighScoreCompletion(ctx.score);
+            highScore = ctx.score;
+            newHighScore = true;
+        }
+    } else {
+        Storage::incrementTotalGamesCoordinate();
+        highScore = Storage::getHighScoreCoordinate();
+        
+        if (ctx.score > highScore) {
+            Storage::setHighScoreCoordinate(ctx.score);
             highScore = ctx.score;
             newHighScore = true;
         }
@@ -704,7 +753,7 @@ void handleStats() {
             }
         }
         else if (isJoystickDown() || isJoystickRight()) {
-            if (ctx.selectedMenuItem < 3) {
+            if (ctx.selectedMenuItem < 4) {
                 ctx.selectedMenuItem++;
                 updated = true;
             }
