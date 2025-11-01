@@ -18,8 +18,8 @@ public:
     static void showMenu();
     static void showGameSelect();
     static void showDifficultySelect();
-    static void showLogicPuzzle(int questionNum);
-    static void showMirrorPuzzle(int questionNum);
+    static void showLogicPuzzleInteractive(int questionNum);
+    static void showMirrorPuzzleInteractive(int questionNum);
     static void showCountingPuzzle(int questionNum);
     static void showFeedback(bool correct, int correctAnswer);
     static void showGameOver(int score, int total, int highScore);
@@ -28,6 +28,8 @@ public:
     
     // Helper functions
     static void drawGrid(int x, int y, int cellSize, byte grid[GRID_SIZE][GRID_SIZE]);
+    static void drawAnswerGrid(int x, int y, int cellSize, byte grid[GRID_SIZE][GRID_SIZE], 
+                               int cursorRow, int cursorCol, bool editing);
     static void drawCenteredText(const char* text, int y, int textSize = 1);
     static void drawMenuItem(const char* text, int y, bool selected);
     
@@ -115,13 +117,42 @@ void UI::showDifficultySelect() {
     update();
 }
 
-void UI::showLogicPuzzle(int questionNum) {
+void UI::drawAnswerGrid(int x, int y, int cellSize, byte grid[GRID_SIZE][GRID_SIZE], 
+                       int cursorRow, int cursorCol, bool editing) {
+    for (int i = 0; i < GRID_SIZE; i++) {
+        for (int j = 0; j < GRID_SIZE; j++) {
+            int px = x + j * cellSize;
+            int py = y + i * cellSize;
+            
+            // Draw cell border
+            display->drawRect(px, py, cellSize, cellSize, WHITE);
+            
+            // Fill if set
+            if (grid[i][j] == 1) {
+                display->fillRect(px + 1, py + 1, cellSize - 2, cellSize - 2, WHITE);
+            }
+            
+            // Draw cursor if this is current position
+            if (editing && i == cursorRow && j == cursorCol) {
+                // Blinking cursor effect
+                if ((millis() / 300) % 2 == 0) {
+                    // Draw thick border for cursor
+                    for (int b = 0; b < 2; b++) {
+                        display->drawRect(px - 1 - b, py - 1 - b, cellSize + 2 + b*2, cellSize + 2 + b*2, WHITE);
+                    }
+                }
+            }
+        }
+    }
+}
+
+void UI::showLogicPuzzleInteractive(int questionNum) {
     display->clearDisplay();
     
     GameContext& ctx = GameStateManager::getContext();
     LogicPuzzle& puzzle = PuzzleLogic::getPuzzle(questionNum);
     
-    // Header with timer
+    // Header
     display->setTextSize(1);
     display->setCursor(0, 0);
     display->print("Q");
@@ -130,72 +161,68 @@ void UI::showLogicPuzzle(int questionNum) {
     display->print(ctx.totalQuestions);
     
     display->setCursor(50, 0);
-    display->print("Time:");
+    display->print("T:");
     display->print(ctx.timeRemaining);
     display->print("s");
     
-    display->setCursor(105, 0);
+    display->setCursor(100, 0);
     display->print("S:");
     display->print(ctx.score);
     
     // Draw grids
+    int cellSize = 7;
     int startY = 12;
     
-    drawGrid(5, startY, CELL_SIZE, puzzle.grid1);
+    // Grid 1
+    drawGrid(5, startY, cellSize, puzzle.grid1);
     
+    // Operation
     display->setTextSize(1);
-    display->setCursor(28, startY + 6);
+    display->setCursor(28, startY + 8);
     display->print(puzzle.operation);
     
-    drawGrid(35, startY, CELL_SIZE, puzzle.grid2);
+    // Grid 2
+    drawGrid(38, startY, cellSize, puzzle.grid2);
     
-    display->setCursor(58, startY + 6);
+    // Equals
+    display->setCursor(66, startY + 8);
     display->print("=");
     
-    drawGrid(65, startY, CELL_SIZE, puzzle.result);
+    // Answer grid (user fills this)
+    extern byte userAnswerGrid[3][3];
+    extern int cursorRow, cursorCol;
+    extern bool editMode;
     
-    display->setCursor(88, startY + 6);
-    display->print("=");
+    drawAnswerGrid(75, startY, cellSize, userAnswerGrid, cursorRow, cursorCol, editMode);
     
-    display->setCursor(98, startY + 6);
-    display->print("?");
+    // Instructions
+    display->setCursor(0, 38);
+    display->setTextSize(1);
+    display->print("Move:Joy Fill:Tap");
+    display->setCursor(0, 48);
+    display->print("Submit:Hold 2s");
     
-    // Answer options
-    display->setCursor(0, 42);
-    display->print("Answer:");
-    
-    int answerY = 52;
-    for (int i = 0; i < 4; i++) {
-        int offset = (ctx.difficulty == HARD) ? i - 2 : i - 1;
-        int answerValue = puzzle.answer + offset;
-        if (answerValue < 0) answerValue = 0;
-        if (answerValue > 9) answerValue = 9;
+    // Progress bar if holding button
+    extern unsigned long buttonPressStart;
+    if (buttonPressStart > 0) {
+        unsigned long holdTime = millis() - buttonPressStart;
+        int progress = map(holdTime, 0, 2000, 0, 128);
+        progress = constrain(progress, 0, 128);
         
-        int x = 10 + i * 28;
-        
-        if (i == ctx.selectedAnswer) {
-            display->fillRect(x - 2, answerY - 2, 20, 12, WHITE);
-            display->setTextColor(BLACK);
-        } else {
-            display->drawRect(x - 2, answerY - 2, 20, 12, WHITE);
-            display->setTextColor(WHITE);
-        }
-        
-        display->setCursor(x + 4, answerY);
-        display->print(answerValue);
-        display->setTextColor(WHITE);
+        display->drawRect(0, 58, 128, 6, WHITE);
+        display->fillRect(1, 59, progress - 2, 4, WHITE);
     }
     
     update();
 }
 
-void UI::showMirrorPuzzle(int questionNum) {
+void UI::showMirrorPuzzleInteractive(int questionNum) {
     display->clearDisplay();
     
     GameContext& ctx = GameStateManager::getContext();
     MirrorPuzzle& puzzle = PuzzleMirror::getPuzzle(questionNum);
     
-    // Header with timer
+    // Header
     display->setTextSize(1);
     display->setCursor(0, 0);
     display->print("Q");
@@ -212,9 +239,9 @@ void UI::showMirrorPuzzle(int questionNum) {
     display->print("S:");
     display->print(ctx.score);
     
-    // Draw source and target grids
-    int gridSize = 8;  // Slightly larger for better visibility
-    int startY = 12;
+    // Draw source and answer grids
+    int gridSize = 9;
+    int startY = 14;
     
     // Source grid (left)
     display->setCursor(5, startY);
@@ -222,219 +249,36 @@ void UI::showMirrorPuzzle(int questionNum) {
     drawGrid(10, startY + 10, gridSize, puzzle.sourceGrid);
     
     // Arrow
-    display->setCursor(48, startY + 16);
+    display->setCursor(50, startY + 18);
     display->print("->");
     
-    // Target grid (right)
+    // Answer grid (user draws this)
     display->setCursor(70, startY);
-    display->print("Target:");
-    drawGrid(75, startY + 10, gridSize, puzzle.targetGrid);
+    display->print("Draw:");
     
-    // Question
-    display->setCursor(5, 45);
-    display->print("Type?");
+    extern byte userAnswerGrid[3][3];
+    extern int cursorRow, cursorCol;
+    extern bool editMode;
     
-    // Answer options (show letters only due to space)
-    int answerY = 55;
-    const char* labels[] = {"A", "B", "C", "D"};
+    drawAnswerGrid(75, startY + 10, gridSize, userAnswerGrid, cursorRow, cursorCol, editMode);
     
-    for (int i = 0; i < 4; i++) {
-        int x = 5 + i * 30;
-        
-        if (i == ctx.selectedAnswer) {
-            display->fillRect(x - 2, answerY - 2, 24, 10, WHITE);
-            display->setTextColor(BLACK);
-        } else {
-            display->drawRect(x - 2, answerY - 2, 24, 10, WHITE);
-            display->setTextColor(WHITE);
-        }
-        
-        display->setCursor(x + 2, answerY);
-        display->print(labels[i]);
-        display->print(":");
-        
-        // Show first 3 chars of type name
-        const char* typeName = PuzzleMirror::getMirrorTypeName(puzzle.options[i]);
-        char shortName[4];
-        strncpy(shortName, typeName, 3);
-        shortName[3] = '\0';
-        display->print(shortName);
-        
-        display->setTextColor(WHITE);
-    }
-    
-    update();
-}
-
-void UI::showFeedback(bool correct, int correctAnswer) {
-    display->clearDisplay();
-    display->setTextSize(2);
-    
-    if (correct) {
-        display->setCursor(20, 15);
-        display->println("CORRECT!");
-        display->setTextSize(1);
-        display->setCursor(30, 40);
-        display->print("+1 Point!");
-    } else {
-        display->setCursor(30, 15);
-        display->println("WRONG!");
-        display->setTextSize(1);
-        
-        GameContext& ctx = GameStateManager::getContext();
-        if (ctx.gameType == GAME_LOGIC) {
-            display->setCursor(25, 35);
-            display->print("Answer: ");
-            display->print(correctAnswer);
-        } else {
-            display->setCursor(10, 35);
-            display->print("Correct: ");
-            MirrorPuzzle& puzzle = PuzzleMirror::getPuzzle(ctx.currentQuestion);
-            display->print(PuzzleMirror::getMirrorTypeName(puzzle.correctAnswer));
-        }
-    }
-    
-    display->setCursor(10, 55);
-    display->print("Next in 2 sec...");
-    
-    update();
-}
-
-void UI::showGameOver(int score, int total, int highScore) {
-    display->clearDisplay();
-    display->setTextSize(2);
-    display->setCursor(10, 5);
-    display->println("GAME");
-    display->println(" OVER!");
-    
+    // Instructions
+    display->setCursor(0, 48);
     display->setTextSize(1);
-    display->setCursor(20, 35);
-    display->print("Score: ");
-    display->print(score);
-    display->print("/");
-    display->print(total);
+    display->print("Move&Fill Hold=OK");
     
-    display->setCursor(10, 48);
-    display->print("High Score: ");
-    display->print(highScore);
-    
-    display->setCursor(10, 58);
-    display->println("Press to continue");
-    
-    update();
-}
-
-void UI::showStats() {
-    display->clearDisplay();
-    display->setTextSize(1);
-    drawCenteredText("STATISTICS", 5);
-
-    GameContext& ctx = GameStateManager::getContext();
-
-    // Define the statistics items
-    const char* gameNames[] = {"Logic Puzzle", "Mirror Puzzle", "Count Puzzle"};
-    int highScores[] = {
-        Storage::getHighScoreLogic(),
-        Storage::getHighScoreMirror(),
-        Storage::getHighScoreCounting()
-    };
-    int gamesPlayed[] = {
-        Storage::getTotalGamesLogic(),
-        Storage::getTotalGamesMirror(),
-        Storage::getTotalGamesCounting()
-    };
-
-    // Display each game's statistics
-    int yPos = 20;
-    for (int i = 0; i < 3; i++) {
-        // Highlight selected item
-        if (i == ctx.selectedMenuItem) {
-            display->fillRect(5, yPos - 2, 118, 22, WHITE);
-            display->setTextColor(BLACK);
-        } else {
-            display->setTextColor(WHITE);
-        }
-
-        // Game name
-        display->setCursor(10, yPos);
-        display->print(gameNames[i]);
-
-        // High score
-        display->setCursor(10, yPos + 8);
-        display->print("High: ");
-        display->print(highScores[i]);
-
-        // Games played
-        display->setCursor(60, yPos + 8);
-        display->print("Games: ");
-        display->print(gamesPlayed[i]);
-
-        display->setTextColor(WHITE);
-        yPos += 24;
-    }
-
-    display->setCursor(10, 58);
-    display->println("Press to return");
-
-    update();
-}
-
-void UI::showAbout() {
-    display->clearDisplay();
-    display->setTextSize(1);
-    drawCenteredText("ABOUT", 5);
-    
-    display->setCursor(5, 20);
-    display->println("Kodiplay v1.0.0");
-    display->setCursor(5, 32);
-    display->println("Created with love by");
-    display->setCursor(5, 44);
-    display->println("Kodibot.id team");
-    display->setCursor(5, 54);
-    display->println("Enjoy the games!");
-    
-    update();
-}
-
-void UI::drawGrid(int x, int y, int cellSize, byte grid[GRID_SIZE][GRID_SIZE]) {
-    for (int i = 0; i < GRID_SIZE; i++) {
-        for (int j = 0; j < GRID_SIZE; j++) {
-            int px = x + j * cellSize;
-            int py = y + i * cellSize;
-            
-            display->drawRect(px, py, cellSize, cellSize, WHITE);
-            
-            if (grid[i][j] == 1) {
-                display->fillRect(px + 1, py + 1, cellSize - 2, cellSize - 2, WHITE);
-            }
-        }
-    }
-}
-
-void UI::drawCenteredText(const char* text, int y, int textSize) {
-    display->setTextSize(textSize);
-    display->setTextColor(WHITE);
-    int16_t x1, y1;
-    uint16_t w, h;
-    display->getTextBounds(text, 0, 0, &x1, &y1, &w, &h);
-    display->setCursor((SCREEN_WIDTH - w) / 2, y);
-    display->print(text);
-}
-
-void UI::drawMenuItem(const char* text, int y, bool selected) {
-    if (selected) {
-        display->fillRect(5, y - 2, 118, 11, WHITE);
-        display->setTextColor(BLACK);
-        display->setCursor(10, y);
-        display->print("> ");
-    } else {
-        display->setTextColor(WHITE);
-        display->setCursor(10, y);
-        display->print("  ");
+    // Progress bar if holding button
+    extern unsigned long buttonPressStart;
+    if (buttonPressStart > 0) {
+        unsigned long holdTime = millis() - buttonPressStart;
+        int progress = map(holdTime, 0, 2000, 0, 128);
+        progress = constrain(progress, 0, 128);
+        
+        display->drawRect(0, 58, 128, 6, WHITE);
+        display->fillRect(1, 59, progress - 2, 4, WHITE);
     }
     
-    display->print(text);
-    display->setTextColor(WHITE);
+    update();
 }
 
 void UI::showCountingPuzzle(int questionNum) {
@@ -499,6 +343,170 @@ void UI::showCountingPuzzle(int questionNum) {
     }
     
     update();
+}
+
+void UI::showFeedback(bool correct, int correctAnswer) {
+    display->clearDisplay();
+    display->setTextSize(2);
+    
+    if (correct) {
+        display->setCursor(20, 15);
+        display->println("CORRECT!");
+        display->setTextSize(1);
+        display->setCursor(30, 40);
+        display->print("+1 Point!");
+    } else {
+        display->setCursor(30, 15);
+        display->println("WRONG!");
+        display->setTextSize(1);
+        
+        GameContext& ctx = GameStateManager::getContext();
+        if (ctx.gameType == GAME_COUNTING) {
+            display->setCursor(25, 35);
+            display->print("Answer: ");
+            display->print(correctAnswer);
+        } else {
+            display->setCursor(20, 35);
+            display->print("See correct grid");
+        }
+    }
+    
+    display->setCursor(10, 55);
+    display->print("Next in 2 sec...");
+    
+    update();
+}
+
+void UI::showGameOver(int score, int total, int highScore) {
+    display->clearDisplay();
+    display->setTextSize(2);
+    display->setCursor(10, 5);
+    display->println("GAME");
+    display->println(" OVER!");
+    
+    display->setTextSize(1);
+    display->setCursor(20, 35);
+    display->print("Score: ");
+    display->print(score);
+    display->print("/");
+    display->print(total);
+    
+    display->setCursor(10, 48);
+    display->print("High Score: ");
+    display->print(highScore);
+    
+    display->setCursor(10, 58);
+    display->println("Press to continue");
+    
+    update();
+}
+
+void UI::showStats() {
+    display->clearDisplay();
+    display->setTextSize(1);
+    drawCenteredText("STATISTICS", 5);
+
+    GameContext& ctx = GameStateManager::getContext();
+
+    // Define the statistics items
+    const char* gameNames[] = {"Logic Puzzle", "Mirror Puzzle", "Count Puzzle"};
+
+    // Show current game type name
+    display->setCursor(10, 18);
+    display->print("Viewing: ");
+    display->print(gameNames[ctx.selectedMenuItem]);
+
+    // Show navigation arrows
+    display->setCursor(0, 30);
+    if (ctx.selectedMenuItem > 0) display->print("<");
+    display->setCursor(120, 30);
+    if (ctx.selectedMenuItem < 2) display->print(">");
+
+    // Show detailed statistics for current game
+    int highScore = 0;
+    int gamesPlayed = 0;
+
+    if (ctx.selectedMenuItem == 0) { // Logic
+        highScore = Storage::getHighScoreLogic();
+        gamesPlayed = Storage::getTotalGamesLogic();
+    } else if (ctx.selectedMenuItem == 1) { // Mirror
+        highScore = Storage::getHighScoreMirror();
+        gamesPlayed = Storage::getTotalGamesMirror();
+    } else { // Counting
+        highScore = Storage::getHighScoreCounting();
+        gamesPlayed = Storage::getTotalGamesCounting();
+    }
+
+    display->setCursor(10, 35);
+    display->print("High Score: ");
+    display->print(highScore);
+
+    display->setCursor(10, 45);
+    display->print("Games Played: ");
+    display->print(gamesPlayed);
+
+    display->setCursor(10, 58);
+    display->println("Press to return");
+
+    update();
+}
+
+void UI::showAbout() {
+    display->clearDisplay();
+    display->setTextSize(1);
+    drawCenteredText("ABOUT", 5);
+    
+    display->setCursor(5, 20);
+    display->println("Kodiplay v1.0.0");
+    display->setCursor(5, 32);
+    display->println("Created with love by");
+    display->setCursor(5, 44);
+    display->println("Kodibot.id team");
+    display->setCursor(5, 54);
+    display->println("Enjoy the games!");
+    
+    update();
+}
+
+void UI::drawGrid(int x, int y, int cellSize, byte grid[GRID_SIZE][GRID_SIZE]) {
+    for (int i = 0; i < GRID_SIZE; i++) {
+        for (int j = 0; j < GRID_SIZE; j++) {
+            int px = x + j * cellSize;
+            int py = y + i * cellSize;
+            
+            display->drawRect(px, py, cellSize, cellSize, WHITE);
+            
+            if (grid[i][j] == 1) {
+                display->fillRect(px + 1, py + 1, cellSize - 2, cellSize - 2, WHITE);
+            }
+        }
+    }
+}
+
+void UI::drawCenteredText(const char* text, int y, int textSize) {
+    display->setTextSize(textSize);
+    display->setTextColor(WHITE);
+    int16_t x1, y1;
+    uint16_t w, h;
+    display->getTextBounds(text, 0, 0, &x1, &y1, &w, &h);
+    display->setCursor((SCREEN_WIDTH - w) / 2, y);
+    display->print(text);
+}
+
+void UI::drawMenuItem(const char* text, int y, bool selected) {
+    if (selected) {
+        display->fillRect(5, y - 2, 118, 11, WHITE);
+        display->setTextColor(BLACK);
+        display->setCursor(10, y);
+        display->print("> ");
+    } else {
+        display->setTextColor(WHITE);
+        display->setCursor(10, y);
+        display->print("  ");
+    }
+    
+    display->print(text);
+    display->setTextColor(WHITE);
 }
 
 #endif // UI_H

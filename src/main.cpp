@@ -10,23 +10,37 @@
 #include "puzzle_counting.h"
 #include "ui.h"
 
+// Global variables for interactive grid input
+byte userAnswerGrid[3][3] = {{0}};
+int cursorRow = 1;
+int cursorCol = 1;
+bool editMode = true;
+unsigned long buttonPressStart = 0;
+const unsigned long SUBMIT_HOLD_TIME = 2000; // Hold 2 seconds to submit
+
 // Function prototypes
 void handleMenu();
 void handleGameSelect();
 void handleDifficultySelect();
 void handleGameplay();
+void handleGameplayInteractive();
+void handleGameplayCounting();
 void handleFeedback();
 void handleGameOver();
 void handleStats();
 void handleAbout();
 void updateTimer();
 void checkAnswer();
+void checkAnswerInteractive();
 void startGame();
 void endGame();
 bool isJoystickUp();
 bool isJoystickDown();
 bool isJoystickLeft();
 bool isJoystickRight();
+void clearUserGrid();
+bool compareGrids(byte grid1[3][3], byte grid2[3][3]);
+void copyGrid(byte source[3][3], byte dest[3][3]);
 
 void setup() {
     Serial.begin(115200);
@@ -73,7 +87,11 @@ void loop() {
             break;
             
         case STATE_PLAYING:
-            handleGameplay();
+            if (GameStateManager::getGameType() == GAME_COUNTING) {
+                handleGameplayCounting();
+            } else {
+                handleGameplayInteractive();
+            }
             updateTimer();
             break;
             
@@ -127,7 +145,6 @@ void handleMenu() {
                 break;
             case 1: // Statistics
                 GameStateManager::setState(STATE_STATS);
-                ctx.selectedMenuItem = 0; // Reset selection to first item
                 UI::showStats();
                 break;
             case 2: // About
@@ -212,13 +229,18 @@ void startGame() {
     GameStateManager::setState(STATE_PLAYING);
     GameStateManager::resetGame();
     
-// Generate puzzles based on game type
+    // Clear user answer grid
+    clearUserGrid();
+    editMode = true;
+    buttonPressStart = 0;
+    
+    // Generate puzzles based on game type
     if (GameStateManager::getGameType() == GAME_LOGIC) {
         PuzzleLogic::generatePuzzles(ctx.totalQuestions, GameStateManager::getDifficulty());
-        UI::showLogicPuzzle(ctx.currentQuestion);
+        UI::showLogicPuzzleInteractive(ctx.currentQuestion);
     } else if (GameStateManager::getGameType() == GAME_MIRROR) {
         PuzzleMirror::generatePuzzles(ctx.totalQuestions, GameStateManager::getDifficulty());
-        UI::showMirrorPuzzle(ctx.currentQuestion);
+        UI::showMirrorPuzzleInteractive(ctx.currentQuestion);
     } else {
         PuzzleCount::generatePuzzles(ctx.totalQuestions, GameStateManager::getDifficulty());
         UI::showCountingPuzzle(ctx.currentQuestion);
@@ -227,7 +249,81 @@ void startGame() {
     Sound::playStartGame();
 }
 
-void handleGameplay() {
+void handleGameplayInteractive() {
+    GameContext& ctx = GameStateManager::getContext();
+    
+    // Check button hold for submit
+    if (digitalRead(JOY_BTN) == LOW) {
+        if (buttonPressStart == 0) {
+            buttonPressStart = millis();
+        }
+        
+        // Check if held long enough
+        if (millis() - buttonPressStart >= SUBMIT_HOLD_TIME) {
+            buttonPressStart = 0;
+            checkAnswerInteractive();
+            return;
+        }
+        
+        // Redraw to show progress bar
+        if (GameStateManager::getGameType() == GAME_LOGIC) {
+            UI::showLogicPuzzleInteractive(ctx.currentQuestion);
+        } else {
+            UI::showMirrorPuzzleInteractive(ctx.currentQuestion);
+        }
+    } else {
+        // Button released - check if it was a short press (toggle cell)
+        if (buttonPressStart > 0 && millis() - buttonPressStart < SUBMIT_HOLD_TIME) {
+            // Toggle current cell
+            userAnswerGrid[cursorRow][cursorCol] = !userAnswerGrid[cursorRow][cursorCol];
+            Sound::playBeep(NOTE_C4, 50);
+            
+            // Redraw
+            if (GameStateManager::getGameType() == GAME_LOGIC) {
+                UI::showLogicPuzzleInteractive(ctx.currentQuestion);
+            } else {
+                UI::showMirrorPuzzleInteractive(ctx.currentQuestion);
+            }
+        }
+        buttonPressStart = 0;
+    }
+    
+    // Navigation with joystick
+    if (millis() - ctx.lastMoveTime > MOVE_DELAY) {
+        bool moved = false;
+        
+        if (isJoystickUp()) {
+            cursorRow = max(0, cursorRow - 1);
+            moved = true;
+        }
+        else if (isJoystickDown()) {
+            cursorRow = min(2, cursorRow + 1);
+            moved = true;
+        }
+        else if (isJoystickLeft()) {
+            cursorCol = max(0, cursorCol - 1);
+            moved = true;
+        }
+        else if (isJoystickRight()) {
+            cursorCol = min(2, cursorCol + 1);
+            moved = true;
+        }
+        
+        if (moved) {
+            Sound::playNavigation();
+            ctx.lastMoveTime = millis();
+            
+            // Redraw puzzle
+            if (GameStateManager::getGameType() == GAME_LOGIC) {
+                UI::showLogicPuzzleInteractive(ctx.currentQuestion);
+            } else {
+                UI::showMirrorPuzzleInteractive(ctx.currentQuestion);
+            }
+        }
+    }
+}
+
+void handleGameplayCounting() {
     GameContext& ctx = GameStateManager::getContext();
     
     // Navigation
@@ -236,27 +332,13 @@ void handleGameplay() {
             ctx.selectedAnswer = max(0, ctx.selectedAnswer - 1);
             Sound::playNavigation();
             ctx.lastMoveTime = millis();
-            
-            if (GameStateManager::getGameType() == GAME_LOGIC) {
-                UI::showLogicPuzzle(ctx.currentQuestion);
-            } else if (GameStateManager::getGameType() == GAME_MIRROR) {
-                UI::showMirrorPuzzle(ctx.currentQuestion);
-            } else {
-                UI::showCountingPuzzle(ctx.currentQuestion);
-            }
+            UI::showCountingPuzzle(ctx.currentQuestion);
         }
         else if (isJoystickRight()) {
             ctx.selectedAnswer = min(3, ctx.selectedAnswer + 1);
             Sound::playNavigation();
             ctx.lastMoveTime = millis();
-            
-            if (GameStateManager::getGameType() == GAME_LOGIC) {
-                UI::showLogicPuzzle(ctx.currentQuestion);
-            } else if (GameStateManager::getGameType() == GAME_MIRROR) {
-                UI::showMirrorPuzzle(ctx.currentQuestion);
-            } else {
-                UI::showCountingPuzzle(ctx.currentQuestion);
-            }
+            UI::showCountingPuzzle(ctx.currentQuestion);
         }
     }
     
@@ -285,6 +367,10 @@ void updateTimer() {
         } else {
             UI::showFeedback(false, 0);
         }
+        
+        // Clear grid
+        clearUserGrid();
+        buttonPressStart = 0;
     }
     
     // Warning beep at 5 seconds
@@ -297,18 +383,55 @@ void updateTimer() {
         lastWarningTime = -1;
     }
     
-    // Redraw if timer changed
+    // Redraw if timer changed (but not too often)
     static int lastTime = -1;
     if (ctx.timeRemaining != lastTime) {
         lastTime = ctx.timeRemaining;
-        if (GameStateManager::getGameType() == GAME_LOGIC) {
-            UI::showLogicPuzzle(ctx.currentQuestion);
-        } else if (GameStateManager::getGameType() == GAME_MIRROR) {
-            UI::showMirrorPuzzle(ctx.currentQuestion);
-        } else {
-            UI::showCountingPuzzle(ctx.currentQuestion);
+        
+        // Only redraw if not holding button (to avoid interfering with progress bar)
+        if (buttonPressStart == 0) {
+            if (GameStateManager::getGameType() == GAME_LOGIC) {
+                UI::showLogicPuzzleInteractive(ctx.currentQuestion);
+            } else if (GameStateManager::getGameType() == GAME_MIRROR) {
+                UI::showMirrorPuzzleInteractive(ctx.currentQuestion);
+            } else {
+                UI::showCountingPuzzle(ctx.currentQuestion);
+            }
         }
     }
+}
+
+void checkAnswerInteractive() {
+    GameContext& ctx = GameStateManager::getContext();
+    
+    bool correct = false;
+    int correctAnswer = 0;
+    
+    if (GameStateManager::getGameType() == GAME_LOGIC) {
+        LogicPuzzle& puzzle = PuzzleLogic::getPuzzle(ctx.currentQuestion);
+        correct = compareGrids(userAnswerGrid, puzzle.result);
+        correctAnswer = puzzle.answer;
+    } else if (GameStateManager::getGameType() == GAME_MIRROR) {
+        MirrorPuzzle& puzzle = PuzzleMirror::getPuzzle(ctx.currentQuestion);
+        correct = compareGrids(userAnswerGrid, puzzle.targetGrid);
+    }
+    
+    ctx.answerCorrect = correct;
+    
+    if (correct) {
+        ctx.score++;
+        Sound::playCorrect();
+        Hardware::ledGreen();
+    } else {
+        Sound::playWrong();
+        Hardware::ledRed();
+    }
+    
+    GameStateManager::setState(STATE_FEEDBACK);
+    UI::showFeedback(correct, correctAnswer);
+    
+    // Clear grid for next question
+    clearUserGrid();
 }
 
 void checkAnswer() {
@@ -317,26 +440,11 @@ void checkAnswer() {
     bool correct = false;
     int correctAnswer = 0;
     
-    if (GameStateManager::getGameType() == GAME_LOGIC) {
-        LogicPuzzle& puzzle = PuzzleLogic::getPuzzle(ctx.currentQuestion);
-        correctAnswer = puzzle.answer;
-        
-        int offset = (ctx.difficulty == HARD) ? ctx.selectedAnswer - 2 : ctx.selectedAnswer - 1;
-        int userAnswer = correctAnswer + offset;
-        if (userAnswer < 0) userAnswer = 0;
-        if (userAnswer > 9) userAnswer = 9;
-        
-        correct = (userAnswer == correctAnswer);
-    } else if (GameStateManager::getGameType() == GAME_MIRROR) {
-        MirrorPuzzle& puzzle = PuzzleMirror::getPuzzle(ctx.currentQuestion);
-        MirrorType userChoice = puzzle.options[ctx.selectedAnswer];
-        correct = (userChoice == puzzle.correctAnswer);
-    } else {
-        CountingPuzzle& puzzle = PuzzleCount::getPuzzle(ctx.currentQuestion);
-        correctAnswer = puzzle.totalDots;
-        int userAnswer = puzzle.options[ctx.selectedAnswer];
-        correct = (userAnswer == correctAnswer);
-    }
+    // Counting game uses multiple choice
+    CountingPuzzle& puzzle = PuzzleCount::getPuzzle(ctx.currentQuestion);
+    correctAnswer = puzzle.totalDots;
+    int userAnswer = puzzle.options[ctx.selectedAnswer];
+    correct = (userAnswer == correctAnswer);
     
     ctx.answerCorrect = correct;
     
@@ -369,15 +477,19 @@ void handleFeedback() {
         ctx.selectedAnswer = 0;
         ctx.questionStartTime = millis();
         
+        // Clear user grid for next question
+        clearUserGrid();
+        buttonPressStart = 0;
+        
         if (ctx.currentQuestion >= ctx.totalQuestions) {
             endGame();
         } else {
             GameStateManager::setState(STATE_PLAYING);
             
             if (GameStateManager::getGameType() == GAME_LOGIC) {
-                UI::showLogicPuzzle(ctx.currentQuestion);
+                UI::showLogicPuzzleInteractive(ctx.currentQuestion);
             } else if (GameStateManager::getGameType() == GAME_MIRROR) {
-                UI::showMirrorPuzzle(ctx.currentQuestion);
+                UI::showMirrorPuzzleInteractive(ctx.currentQuestion);
             } else {
                 UI::showCountingPuzzle(ctx.currentQuestion);
             }
@@ -445,14 +557,21 @@ void handleStats() {
 
     // Navigation
     if (millis() - ctx.lastMoveTime > MOVE_DELAY) {
-        if (isJoystickUp()) {
-            ctx.selectedMenuItem = max(0, ctx.selectedMenuItem - 1);
-            Sound::playNavigation();
-            ctx.lastMoveTime = millis();
-            UI::showStats();
+        bool updated = false;
+        if (isJoystickUp() || isJoystickLeft()) {
+            if (ctx.selectedMenuItem > 0) {
+                ctx.selectedMenuItem--;
+                updated = true;
+            }
         }
-        else if (isJoystickDown()) {
-            ctx.selectedMenuItem = min(2, ctx.selectedMenuItem + 1);
+        else if (isJoystickDown() || isJoystickRight()) {
+            if (ctx.selectedMenuItem < 2) {
+                ctx.selectedMenuItem++;
+                updated = true;
+            }
+        }
+
+        if (updated) {
             Sound::playNavigation();
             ctx.lastMoveTime = millis();
             UI::showStats();
@@ -479,6 +598,36 @@ void handleAbout() {
     
     GameStateManager::setState(STATE_MENU);
     UI::showMenu();
+}
+
+// Helper functions
+void clearUserGrid() {
+    for (int i = 0; i < 3; i++) {
+        for (int j = 0; j < 3; j++) {
+            userAnswerGrid[i][j] = 0;
+        }
+    }
+    cursorRow = 1;
+    cursorCol = 1;
+}
+
+bool compareGrids(byte grid1[3][3], byte grid2[3][3]) {
+    for (int i = 0; i < 3; i++) {
+        for (int j = 0; j < 3; j++) {
+            if (grid1[i][j] != grid2[i][j]) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+void copyGrid(byte source[3][3], byte dest[3][3]) {
+    for (int i = 0; i < 3; i++) {
+        for (int j = 0; j < 3; j++) {
+            dest[i][j] = source[i][j];
+        }
+    }
 }
 
 // Joystick helper functions
