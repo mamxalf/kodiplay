@@ -7,6 +7,7 @@
 #include <ArduinoJson.h>
 #include "config.h"
 #include "puzzle_logic.h"
+#include "puzzle_completion.h"
 #include "puzzle_bank.h"
 
 class PuzzleLoader {
@@ -23,6 +24,7 @@ public:
     static LoadStatus getStatus();
     static String getStatusMessage();
     static bool loadLogicPuzzles(Difficulty difficulty, LogicPuzzle* destination, int count);
+    static bool loadCompletionPuzzles(Difficulty difficulty, CompletionPuzzle* destination, int count);
     static void disconnect();
     
 private:
@@ -35,6 +37,7 @@ private:
     static bool downloadPuzzles();
     static bool parseJSON(String jsonString);
     static int parsePuzzleArray(JsonArray arr, LogicPuzzle* dest, int maxCount);
+    static int parseCompletionArray(JsonArray arr, CompletionPuzzle* dest, int maxCount);
 };
 
 // Static variables
@@ -191,6 +194,73 @@ int PuzzleLoader::parsePuzzleArray(JsonArray arr, LogicPuzzle* dest, int maxCoun
         
         dest[i].operation = obj["operation"].as<String>()[0];
         dest[i].answer = obj["answer"];
+    }
+    
+    return count;
+}
+
+bool PuzzleLoader::loadCompletionPuzzles(Difficulty difficulty, CompletionPuzzle* destination, int count) {
+    // Try online first if available
+    if (status == ONLINE_SUCCESS && puzzleData != nullptr) {
+        const char* key;
+        switch(difficulty) {
+            case EASY: key = "completion_easy"; break;
+            case MEDIUM: key = "completion_medium"; break;
+            case HARD: key = "completion_hard"; break;
+            default: key = "completion_easy";
+        }
+        
+        if ((*puzzleData).containsKey(key)) {
+            JsonArray arr = (*puzzleData)[key].as<JsonArray>();
+            int loaded = parseCompletionArray(arr, destination, count);
+            
+            if (loaded > 0) {
+                Serial.printf("✓ Loaded %d online completion puzzles\n", loaded);
+                return true;
+            }
+        }
+    }
+    
+    // Fallback to offline bank
+    Serial.println("→ Using offline completion puzzle bank");
+    int loaded = PuzzleBank::loadCompletionFromBank(difficulty, destination, count);
+    Serial.printf("✓ Loaded %d offline completion puzzles\n", loaded);
+    return loaded > 0;
+}
+
+int PuzzleLoader::parseCompletionArray(JsonArray arr, CompletionPuzzle* dest, int maxCount) {
+    int count = min((int)arr.size(), maxCount);
+    
+    for (int i = 0; i < count; i++) {
+        JsonObject obj = arr[i];
+        
+        // Clear grids first
+        for (int r = 0; r < 3; r++) {
+            for (int c = 0; c < 3; c++) {
+                dest[i].initialGrid[r][c] = 0;
+                dest[i].answerGrid[r][c] = 0;
+            }
+        }
+        
+        // Parse grid (values: 0=empty, 1=locked filled, 2=should be filled by user)
+        JsonArray grid = obj["grid"];
+        for (int r = 0; r < 3; r++) {
+            for (int c = 0; c < 3; c++) {
+                int val = grid[r][c];
+                if (val == 1) {
+                    // Locked filled cell
+                    dest[i].initialGrid[r][c] = 1;
+                    dest[i].answerGrid[r][c] = 1;
+                } else if (val == 2) {
+                    // Cell that user should fill
+                    dest[i].answerGrid[r][c] = 1;
+                }
+            }
+        }
+        
+        dest[i].filledCount = obj["filled"];
+        dest[i].targetNumber = obj["target"];
+        dest[i].missingCount = obj["answer"];
     }
     
     return count;

@@ -2,7 +2,7 @@
     "version": "2.0",
     "last_updated": "2025-01-01",
     "author": "Puzzle Master",
-    "total_puzzles": 165,
+    "total_puzzles": 200,
     
     "logic_easy": [
       {
@@ -968,6 +968,260 @@
         "left": [[1,1,1],[0,1,1],[1,0,1]],
         "right": [[0,1,0],[1,0,1],[0,1,0]],
         "total": 11
+      }
+    ],
+    
+    "completion_easy": [
+      {
+        "id": "COMP_E_001",
+        "grid": [[1,0,0],[0,2,0],[0,0,1]],
+        "filled": 2,
+        "target": 4,
+        "answer": 1
+      },
+      {
+        "id": "COMP_E_002",
+        "grid": [[1,2,0],[1,0,0],[0,0,2]],
+        "filled": 2,
+        "target": 5,
+        "answer": 2
+      },
+      {
+        "id": "COMP_E_003",
+        "grid": [[1,0,0],[1,2,0],[1,0,0]],
+        "filled": 3,
+        "target": 5,
+        "answer": 1
+      },
+      {
+        "id": "COMP_E_004",
+        "grid": [[2,1,2],[0,1,0],[0,0,0]],
+        "filled": 2,
+        "target": 4,
+        "answer": 2
+      },
+      {
+        "id": "COMP_E_005",
+        "grid": [[1,0,1],[0,2,0],[1,2,1]],
+        "filled": 4,
+        "target": 8,
+        "answer": 2
+      },
+      {
+        "id": "COMP_E_006",
+        "grid": [[1,1,2],[1,2,2],[0,0,0]],
+        "filled": 3,
+        "target": 6,
+        "answer": 3
+      },
+      {
+        "id": "COMP_E_007",
+        "grid": [[0,0,0],[1,1,1],[0,2,0]],
+        "filled": 3,
+        "target": 5,
+        "answer": 1
+      },
+      {
+        "id": "COMP_E_008",
+        "grid": [[1,2,1],[2,1,2],[1,2,1]],
+        "filled": 4,
+        "target": 8,
+        "answer": 4
+      },
+      {
+        "id": "COMP_E_009",
+        "grid": [[1,1,1],[0,0,0],[2,0,2]],
+        "filled": 3,
+        "target": 5,
+        "answer": 2
+      },
+      {
+        "id": "COMP_E_010",
+        "grid": [[2,0,1],[0,2,0],[1,0,2]],
+        "filled": 2,
+        "target": 6,
+        "answer": 3
+      },
+      {
+        "id": "COMP_E_011",
+        "grid": [[1,0,0],[2,0,0],[2,0,1]],
+        "filled": 2,
+        "target": 4,
+        "answer": 2
+      },
+      {
+        "id": "COMP_E_012",
+        "grid": [[2,1,2],[0,0,0],[2,1,2]],
+        "filled": 2,
+        "target": 6,
+        "answer": 4
+      },
+      {
+        "id": "COMP_E_013",
+        "grid": [[1,1,0],[1,2,0],[0,0,0]],
+        "filled": 3,
+        "target": 5,
+        "answer": 1
+      },
+      {
+        "id": "COMP_E_014",
+        "grid": [[0,2,0],[1,0,1],[0,2,0]],
+        "filled": 2,
+        "target": 4,
+        "answer": 2
+      },
+      {
+        "id": "COMP_E_015",
+        "grid": [[1,1,2],[0,0,2],[0,0,0]],
+        "filled": 2,
+        "target": 5,
+        "answer": 2
+      }
+    ],
+    
+    "completion_medium": [
+      {
+        "id": "COMP_M_001",
+        "grid": [[1,2,1],[2,1,2],[1,2,1]],
+        "filled": 4,
+        "target": 9,
+        "answer": 4
+      },
+      {
+        "id": "COMP_M_002",
+        "grid": [[1,1,1],[2,0,2],[0,0,0]],
+        "filled": 3,
+        "target": 7,
+        "answer": 2
+      },
+      {
+        "id": "COMP_M_003",
+        "grid": [[1,2,0],[1,1,2],[1,2,0]],
+        "filled": 4,
+        "target": 7,
+        "answer": 3
+      },
+      {
+        "id": "COMP_M_004",
+        "grid": [[2,1,1],[1,2,1],[1,1,2]],
+        "filled": 6,
+        "target": 8,
+        "answer": 3
+      },
+      {
+        "id": "COMP_M_005",
+        "grid": [[1,1,2],[1,2,2],[0,0,0]],
+        "filled": 3,
+        "target": 6,
+        "answer": 3
+      },
+      {
+        "id": "COMP_M_006",
+        "grid": [[1,2,1],[1,1,1],[1,2,1]],
+        "filled": 6,
+        "target": 9,
+        "answer": 2
+      },
+      {
+        "id": "COMP_M_007",
+        "grid": [[2,1,1],[2,1,2],[1,2,0]],
+        "filled": 4,
+        "target": 7,
+        "answer": 4
+      },
+      {
+        "id": "COMP_M_008",
+        "grid": [[1,1,1],[2,1,2],[0,0,0]],
+        "filled": 4,
+        "target": 9,
+        "answer": 2
+      },
+      {
+        "id": "COMP_M_009",
+        "grid": [[2,1,2],[1,1,1],[2,1,2]],
+        "filled": 5,
+        "target": 9,
+        "answer": 4
+      },
+      {
+        "id": "COMP_M_010",
+        "grid": [[1,2,1],[2,1,2],[1,2,1]],
+        "filled": 4,
+        "target": 10,
+        "answer": 4
+      }
+    ],
+    
+    "completion_hard": [
+      {
+        "id": "COMP_H_001",
+        "grid": [[1,1,1],[1,2,1],[1,1,1]],
+        "filled": 8,
+        "target": 12,
+        "answer": 1
+      },
+      {
+        "id": "COMP_H_002",
+        "grid": [[1,2,1],[1,1,1],[1,2,1]],
+        "filled": 6,
+        "target": 10,
+        "answer": 2
+      },
+      {
+        "id": "COMP_H_003",
+        "grid": [[1,1,2],[1,2,1],[2,1,1]],
+        "filled": 6,
+        "target": 10,
+        "answer": 3
+      },
+      {
+        "id": "COMP_H_004",
+        "grid": [[2,1,1],[1,1,1],[1,1,2]],
+        "filled": 7,
+        "target": 10,
+        "answer": 2
+      },
+      {
+        "id": "COMP_H_005",
+        "grid": [[1,2,1],[2,1,2],[1,1,1]],
+        "filled": 6,
+        "target": 11,
+        "answer": 4
+      },
+      {
+        "id": "COMP_H_006",
+        "grid": [[1,1,1],[2,2,1],[1,2,2]],
+        "filled": 5,
+        "target": 10,
+        "answer": 4
+      },
+      {
+        "id": "COMP_H_007",
+        "grid": [[2,1,1],[1,1,2],[1,2,1]],
+        "filled": 6,
+        "target": 11,
+        "answer": 3
+      },
+      {
+        "id": "COMP_H_008",
+        "grid": [[1,1,1],[1,2,2],[1,1,2]],
+        "filled": 6,
+        "target": 11,
+        "answer": 3
+      },
+      {
+        "id": "COMP_H_009",
+        "grid": [[1,2,1],[1,1,1],[2,1,1]],
+        "filled": 7,
+        "target": 10,
+        "answer": 2
+      },
+      {
+        "id": "COMP_H_010",
+        "grid": [[1,1,1],[2,1,1],[1,2,1]],
+        "filled": 7,
+        "target": 11,
+        "answer": 2
       }
     ]
   }

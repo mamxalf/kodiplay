@@ -8,6 +8,7 @@
 #include "puzzle_logic.h"
 #include "puzzle_mirror.h"
 #include "puzzle_counting.h"
+#include "puzzle_completion.h"
 
 class UI {
 public:
@@ -22,6 +23,7 @@ public:
     static void showLogicPuzzleInteractive(int questionNum);
     static void showMirrorPuzzleInteractive(int questionNum);
     static void showCountingPuzzle(int questionNum);
+    static void showCompletionPuzzleInteractive(int questionNum);
     static void showFeedback(bool correct, int correctAnswer);
     static void showGameOver(int score, int total, int highScore);
     static void showStats();
@@ -29,6 +31,8 @@ public:
     
     // Helper functions
     static void drawGrid(int x, int y, int cellSize, byte grid[GRID_SIZE][GRID_SIZE]);
+    static void drawCompletionGrid(int x, int y, int cellSize, byte initialGrid[GRID_SIZE][GRID_SIZE], 
+                                   byte userGrid[GRID_SIZE][GRID_SIZE], int cursorRow, int cursorCol, bool editing);
     static void drawAnswerGrid(int x, int y, int cellSize, byte grid[GRID_SIZE][GRID_SIZE], 
                                int cursorRow, int cursorCol, bool editing);
     static void drawCenteredText(const char* text, int y, int textSize = 1);
@@ -94,10 +98,10 @@ void UI::showGameSelect() {
     drawCenteredText("Select Game Type", 5);
     
     GameContext& ctx = GameStateManager::getContext();
-    const char* gameTypes[] = {"Logic Puzzle", "Mirror Puzzle", "Count Puzzle"};
+    const char* gameTypes[] = {"Logic Puzzle", "Mirror Puzzle", "Count Puzzle", "Complete Puzzle"};
     
-    for (int i = 0; i < 3; i++) {
-        drawMenuItem(gameTypes[i], 22 + i * 12, i == ctx.selectedMenuItem);
+    for (int i = 0; i < 4; i++) {
+        drawMenuItem(gameTypes[i], 18 + i * 11, i == ctx.selectedMenuItem);
     }
     
     update();
@@ -346,6 +350,106 @@ void UI::showCountingPuzzle(int questionNum) {
     update();
 }
 
+void UI::drawCompletionGrid(int x, int y, int cellSize, byte initialGrid[GRID_SIZE][GRID_SIZE], 
+                            byte userGrid[GRID_SIZE][GRID_SIZE], int cursorRow, int cursorCol, bool editing) {
+    for (int i = 0; i < GRID_SIZE; i++) {
+        for (int j = 0; j < GRID_SIZE; j++) {
+            int px = x + j * cellSize;
+            int py = y + i * cellSize;
+            
+            // Draw cell border
+            display->drawRect(px, py, cellSize, cellSize, WHITE);
+            
+            // Check if this is a locked (pre-filled) cell
+            bool isLocked = (initialGrid[i][j] == 1);
+            bool userFilled = (userGrid[i][j] == 1);
+            
+            if (isLocked) {
+                // Locked cells: solid fill with X pattern to show they're locked
+                display->fillRect(px + 1, py + 1, cellSize - 2, cellSize - 2, WHITE);
+                // Optional: draw X to indicate locked
+                display->drawLine(px + 1, py + 1, px + cellSize - 2, py + cellSize - 2, BLACK);
+                display->drawLine(px + cellSize - 2, py + 1, px + 1, py + cellSize - 2, BLACK);
+            } else if (userFilled) {
+                // User-filled cells: solid fill (editable)
+                display->fillRect(px + 1, py + 1, cellSize - 2, cellSize - 2, WHITE);
+            }
+            
+            // Draw cursor if this is current position (only on non-locked cells)
+            if (editing && i == cursorRow && j == cursorCol && !isLocked) {
+                // Blinking cursor effect
+                if ((millis() / 300) % 2 == 0) {
+                    // Draw thick border for cursor
+                    for (int b = 0; b < 2; b++) {
+                        display->drawRect(px - 1 - b, py - 1 - b, cellSize + 2 + b*2, cellSize + 2 + b*2, WHITE);
+                    }
+                }
+            }
+        }
+    }
+}
+
+void UI::showCompletionPuzzleInteractive(int questionNum) {
+    display->clearDisplay();
+    
+    GameContext& ctx = GameStateManager::getContext();
+    CompletionPuzzle& puzzle = PuzzleCompletion::getPuzzle(questionNum);
+    
+    // Header
+    display->setTextSize(1);
+    display->setCursor(0, 0);
+    display->print("Q");
+    display->print(questionNum + 1);
+    display->print("/");
+    display->print(ctx.totalQuestions);
+    
+    display->setCursor(50, 0);
+    display->print("T:");
+    display->print(ctx.timeRemaining);
+    display->print("s");
+    
+    display->setCursor(100, 0);
+    display->print("S:");
+    display->print(ctx.score);
+    
+    // Show target
+    display->setCursor(0, 10);
+    display->print("Target: ");
+    display->print(puzzle.targetNumber);
+    
+    // Draw interactive grid
+    extern byte userAnswerGrid[3][3];
+    extern int cursorRow, cursorCol;
+    extern bool editMode;
+    
+    int cellSize = 9;
+    int startY = 22;
+    int gridX = (SCREEN_WIDTH - (cellSize * 3)) / 2;
+    
+    drawCompletionGrid(gridX, startY, cellSize, puzzle.initialGrid, userAnswerGrid, 
+                      cursorRow, cursorCol, editMode);
+    
+    // Instructions
+    display->setCursor(0, 52);
+    display->setTextSize(1);
+    display->print("X=locked Fill:Tap");
+    display->setCursor(0, 60);
+    display->print("Submit:Hold 2s");
+    
+    // Progress bar if holding button
+    extern unsigned long buttonPressStart;
+    if (buttonPressStart > 0) {
+        unsigned long holdTime = millis() - buttonPressStart;
+        int progress = map(holdTime, 0, 2000, 0, 128);
+        progress = constrain(progress, 0, 128);
+        
+        display->drawRect(0, 58, 128, 6, WHITE);
+        display->fillRect(1, 59, progress - 2, 4, WHITE);
+    }
+    
+    update();
+}
+
 void UI::showFeedback(bool correct, int correctAnswer) {
     display->clearDisplay();
     display->setTextSize(2);
@@ -362,7 +466,7 @@ void UI::showFeedback(bool correct, int correctAnswer) {
         display->setTextSize(1);
         
         GameContext& ctx = GameStateManager::getContext();
-        if (ctx.gameType == GAME_COUNTING) {
+        if (ctx.gameType == GAME_COUNTING || ctx.gameType == GAME_COMPLETION) {
             display->setCursor(25, 35);
             display->print("Answer: ");
             display->print(correctAnswer);
@@ -410,18 +514,18 @@ void UI::showStats() {
     GameContext& ctx = GameStateManager::getContext();
 
     // Define the statistics items
-    const char* gameNames[] = {"Logic Puzzle", "Mirror Puzzle", "Count Puzzle"};
+    const char* gameNames[] = {"Logic", "Mirror", "Count", "Complete"};
 
     // Show current game type name
     display->setCursor(10, 18);
-    display->print("Viewing: ");
+    display->print("View: ");
     display->print(gameNames[ctx.selectedMenuItem]);
 
     // Show navigation arrows
     display->setCursor(0, 30);
     if (ctx.selectedMenuItem > 0) display->print("<");
     display->setCursor(120, 30);
-    if (ctx.selectedMenuItem < 2) display->print(">");
+    if (ctx.selectedMenuItem < 3) display->print(">");
 
     // Show detailed statistics for current game
     int highScore = 0;
@@ -433,9 +537,12 @@ void UI::showStats() {
     } else if (ctx.selectedMenuItem == 1) { // Mirror
         highScore = Storage::getHighScoreMirror();
         gamesPlayed = Storage::getTotalGamesMirror();
-    } else { // Counting
+    } else if (ctx.selectedMenuItem == 2) { // Counting
         highScore = Storage::getHighScoreCounting();
         gamesPlayed = Storage::getTotalGamesCounting();
+    } else { // Completion
+        highScore = Storage::getHighScoreCompletion();
+        gamesPlayed = Storage::getTotalGamesCompletion();
     }
 
     display->setCursor(10, 35);
